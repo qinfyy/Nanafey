@@ -1,0 +1,78 @@
+// 依据 4.7.51 客户端原生读取函数重建，不包含服务端派生状态。
+using AnimeSDK.HSR.DesignData.Core;
+
+namespace Ellen.Resources.Config.Scene.Models;
+
+public class LevelPropInfo : NamedLevelObjectInfo
+{
+    [HsrField(Order = 7)] public float RotX;
+    [HsrField(Order = 8)] public float RotZ;
+    [HsrField(Order = 9)] public System.Numerics.Vector3 Scale = new(1.0f, 1.0f, 1.0f);
+    [HsrField(Order = 10)] public uint PropID;
+    [HsrField(Order = 11)] public string DynamicResName = "";
+    [HsrField(Order = 12)] public bool LoadOnInitial = true;
+    [HsrField(Order = 13)] public bool IsOverrideInitLevelGraph;
+    [HsrField(Order = 14)] public string InitLevelGraph = "";
+    [HsrField(Order = 15)] public LevelGraphValueSource? ValueSource;
+    [HsrField(Order = 16)] public LevelTriggerInfo? Trigger;
+    [HsrField(Order = 17)] public uint CampID;
+    [HsrField(Order = 18)] public PropState State;
+    [HsrField(Order = 19)] public uint EventID;
+    [HsrField(Order = 20)] public float OverrideHintRange = -1.0f;
+    [HsrField(Order = 21)] public float OverrideSoundRange = -1.0f;
+    [HsrField(Order = 22)] public Dictionary<string, LevelTriggerInfo> CustomTriggerMap = [];
+    [HsrField(Order = 23)] public Dictionary<string, LevelTriggerInfo> CustomTriggerMapV2 = [];
+    [HsrField(Order = 24)] public LevelPropStateConfig[] StateConfigs = [];
+    [HsrField(Order = 25)] public uint AnchorGroupID;
+    [HsrField(Order = 26)] public uint AnchorID;
+    [HsrField(Order = 27)] public uint ChestID;
+    [HsrField(Order = 28)] public uint MappingInfoID;
+    [HsrField(Order = 29)] public uint SubMapID;
+    [HsrField(Order = 30)] public uint DialogueTriggerAngle = 120U;
+    [HsrField(Order = 31)] public uint[] DialogueGroups = [];
+    [HsrField(Order = 32)] public uint FirstDialogueGroupID;
+    [HsrField(Order = 33)] public uint[] TalkDialogGroupIDList = [];
+    [HsrField(Order = 34)] public TalkChosenType TalkChosenType;
+    [HsrField(Order = 35)] public uint[] ServerInteractVerificationIDList = [];
+    [HsrField(Order = 36)] public bool HideInCutScene;
+    [HsrField(Order = 37)] public bool HideInStory;
+    [HsrField(Order = 38)] public ushort PerformanceHideFlags;
+    [HsrField(Order = 39)] public bool DisableDither;
+    [HsrField(Order = 40)] public StageObjectCapture? StageObjectCapture;
+    [HsrField(Order = 41)] public uint RaidID;
+    [HsrField(Order = 42)] public uint FarmElementID;
+    [HsrField(Order = 43)] public uint CocoonID;
+    [HsrField(Order = 44)] public uint[] ActivityMapConditionIDList = [];
+    [HsrField(Order = 45)] public int OverrideMapIconType = -1;
+    [HsrField(Order = 46)] public LevelPropStateIcon[] OverrideMapStateIcons = [];
+    [HsrField(Order = 47)] public HsrTextId OverridePropName;
+    [HsrField(Order = 48)] public LevelDialogInfo? Dialog;
+    [HsrField(Order = 49)] public JsonEnum? InteractIconType;
+    [HsrField(Order = 50)] public bool DialogueTriggerSkipFakeAvatar;
+    [HsrField(Order = 51)] public uint[] DialogueTriggerSkipSpecifiedFakeAvatarList = [];
+    [HsrField(Order = 52)] public HsrTextId InteractTitle;
+    [HsrField(Order = 53)] public LevelPropParameter? CustomParameter;
+    [HsrField(Order = 54)] public LevelPropParameter? MapCustomParameter;
+    [HsrField(Order = 55)] public uint NearestTeleportMappingInfoID;
+    [HsrField(Order = 56)] public int[] OverrideBoardShowList = [];
+    [HsrField(Order = 57)] public bool IsClientOnly;
+    [HsrField(Order = 58)] public bool OverrideTriggerValidGuestConfig;
+    [HsrField(Order = 59)] public TriggerValidGuestConfig? TriggerValidGuest;
+    [HsrField(Order = 60)] public LevelEntityHoyoTagContainerOverrideConfig? TagOverrideConfig;
+    [HsrField(Order = 61)] public System.Numerics.Vector3 CameraCollisionPoint;
+    [HsrField(Order = 62)] public LevelEntityReferenceInfo[] CameraCenterEntityList = [];
+    [HsrField(Order = 63)] public LevelEntityVCameraConfig? CameraConfig;
+    [HsrField(Order = 64)] public bool IsOverrideAudioSwitch;
+    [HsrField(Order = 65)] public string AudioSwitchGroupName = "";
+    [HsrField(Order = 66)] public string AudioSwitchName = "";
+    [HsrField(Order = 67)] public string OverrideReplaceMaterialKey = "";
+    [HsrField(Order = 68)] public uint SoundProfileOverrideID;
+    [HsrField(Order = 69)] public Dictionary<string, LevelAdvEffectOverrideInfo> OverrideAdvEffectMap = [];
+    [HsrField(Order = 70)] public PropTagComponentCollection? TagOverrideComponents;
+    [HsrField(Order = 71)] public bool LookAtPlayer;
+    [HsrField(Order = 72)] public float LookAtPlayerTriggerRadius;
+    [HsrField(Order = 73)] public bool IsOverrideLockRaycastOffset;
+    [HsrField(Order = 74)] public float OverrideLockRaycastOffset;
+    [HsrField(Order = 75)] public LevelPropSpawnConfig? SpawnConfig;
+    [HsrField(Order = 76)] public bool IsTrackRealtimePositionInMap;
+}
