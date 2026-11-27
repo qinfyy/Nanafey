@@ -10,30 +10,33 @@ namespace Ellen.Http;
 
 public static class SdkEndpoints
 {
+    internal static IReadOnlyList<string> Products { get; } = ["abc_cn", "abc_global", "abc"];
+    private const string GameName = "NexusAnima";
     private static readonly string[] Methods = ["GET", "POST"];
     private static IResult Success(object? data) => Results.Json(new { retcode = 0, message = "OK", data });
     private static IResult Error(int retcode, string message) => Results.Json(new { retcode, message, data = (object?)null });
     public static void MapSdkEndpoints(this WebApplication app)
     {
         app.MapGet("/_ts", () => Success(new { ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }));
-        foreach (string game in new[] { "hkrpg_cn", "hkrpg_global" })
+        foreach (string game in Products)
         {
             string gameKey = game;
             var group = app.MapGroup("/" + game);
             group.MapMethods("/mdk/shield/api/loadConfig", Methods, () => Success(new
             {
                 id = 24, game_key = gameKey, client = "PC", identity = "I_IDENTITY", guest = false, ignore_versions = "", scene = "S_NORMAL",
-                name = "崩坏：星穹铁道", disable_regist = !Config.Account.AutoCreate, enable_email_captcha = false, thirdparty = Array.Empty<string>(),
+                name = GameName, disable_regist = !Config.Account.AutoCreate, enable_email_captcha = false, thirdparty = Array.Empty<string>(),
                 disable_mmt = true, server_guest = false, thirdparty_ignore = new { }, thirdparty_login_configs = new { }, enable_ps_bind_account = false,
                 enable_age_gate = false, initialize_firebase = false, bbs_auth_login = false, bbs_auth_login_ignore = Array.Empty<string>(),
                 fetch_instance_id = false, enable_flash_login = false
             }));
             group.MapPost("/mdk/shield/api/login", ShieldLogin);
             group.MapPost("/mdk/shield/api/verify", ShieldVerify);
+            group.MapMethods("/account/ma-passport/api/getConfig", Methods, () => Success(new { age_gate_enabled = false }));
             group.MapMethods("/combo/granter/api/getConfig", Methods, () => Success(new
             {
-                protocol = true, qr_enabled = false, log_level = "INFO", announce_url = Config.Server.PublicHttpUrl + "/hkrpg/announcement/index.html",
-                push_alias_type = 0, disable_ysdk_guard = true, enable_announce_pic_popup = false, app_name = "崩坏：星穹铁道",
+                protocol = true, qr_enabled = false, log_level = "INFO", announce_url = Config.Server.PublicHttpUrl + "/abc/announcement/index.html",
+                push_alias_type = 0, disable_ysdk_guard = true, enable_announce_pic_popup = false, app_name = GameName,
                 qr_enabled_apps = new { bbs = false, cloud = false }, qr_app_icons = new { app = "", bbs = "", cloud = "" }, qr_cloud_display_name = "",
                 enable_user_center = true, functional_switch_configs = new { }, ugc_protocol = false
             }));
@@ -65,15 +68,14 @@ public static class SdkEndpoints
         app.MapMethods("/device-fp/api/getFp", Methods, FingerprintAsync);
         app.MapMethods("/device-fp/api/getExtList", Methods, () => Success(new { code = 200, msg = "ok", ext_list = Array.Empty<string>(), pkg_list = Array.Empty<string>(), pkg_str = "" }));
         app.MapPost("/data_abtest_api/config/experiment/list", () => Results.Json(new { retcode = 0, success = true, message = "", data = Array.Empty<object>() }));
-        app.MapGet("/hkrpg/announcement/index.html", () => Results.Content("<!doctype html><html lang=\"zh-cn\"><meta charset=\"utf-8\"><title>Ellen</title></html>", "text/html"));
-        app.MapGet("/hkrpg/agreement", () => Results.Content("<!doctype html><html lang=\"zh-cn\"><meta charset=\"utf-8\"><title>Ellen</title><body>本服务为本地研究服务器。</body></html>", "text/html"));
-        app.MapGet("/hkrpg/privacy", () => Results.Content("<!doctype html><html lang=\"zh-cn\"><meta charset=\"utf-8\"><title>Ellen</title><body>账号与玩家存档保存在服务器本地。</body></html>", "text/html"));
+        app.MapGet("/abc/announcement/index.html", () => Results.Content("<!doctype html><html lang=\"zh-cn\"><meta charset=\"utf-8\"><title>Nanafey</title></html>", "text/html"));
+        app.MapGet("/abc/agreement", () => Results.Content("<!doctype html><html lang=\"zh-cn\"><meta charset=\"utf-8\"><title>Nanafey</title><body>本服务为本地研究服务器。</body></html>", "text/html"));
+        app.MapGet("/abc/privacy", () => Results.Content("<!doctype html><html lang=\"zh-cn\"><meta charset=\"utf-8\"><title>Nanafey</title><body>账号与玩家存档保存在服务器本地。</body></html>", "text/html"));
         app.MapMethods("/ptolemaios_api/api/getPatch", Methods, () => Success(new
         {
             patch_strategy_id = 0, patch_id = 0, patch_version = "", md5 = "", file_url = "", file_name = "", patch_action = 0, update_type = 0,
             dialog_num = 0, dialog_period_type = 0, dialog_period = 0, dialog_title = "", dialog_content = "", im_page_ids = Array.Empty<int>()
         }));
-        // GateServer 关闭水印，不向客户端返回参考服中不存在于本机的水印服务 URL。
         app.MapPost("/sdk_global/marker/api/genMark", () => Error(-4002, "本服已关闭水印"));
         foreach (string path in new[] { "/sdk/dataUpload", "/adsdk/dataUpload", "/apm/dataUpload", "/crashdump/dataUpload", "/crashlog", "/uilog" })
             app.MapPost(path, () => Results.Json(new { code = 0 }));
@@ -83,10 +85,10 @@ public static class SdkEndpoints
     private static IResult ShieldLogin([FromBody] ShieldLoginRequest? request)
     {
         if (request is null) return Error(-202, "登录请求格式错误");
-        if (request.IsCrypto && Config.Account.VerifyPassword) return Error(-202, "本服启用密码校验，请使用明文 SDK 密码登录");
         try
         {
-            var result = GameDatabase.Instance.LoginAccountByPassword(request.Account, request.IsCrypto ? "" : request.Password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
+            string password = request.IsCrypto ? SdkCredentials.Decrypt(request.Password) : request.Password;
+            var result = GameDatabase.Instance.LoginAccountByPassword(request.Account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
             return ShieldAccount(result.Account, result.Token);
         }
         catch (AccountIdentityException exception) { return Error(exception.Retcode, exception.Message); }
@@ -102,7 +104,7 @@ public static class SdkEndpoints
         account = new
         {
             uid = profile.Aid, name = profile.AccountName, email = profile.Email, mobile = profile.Mobile, is_email_verify = profile.Email.Length == 0 ? "0" : "1",
-            realname = "", identity_card = "", token, safe_mobile = "", facebook_name = "", twitter_name = "", game_center_name = "", google_name = "",
+            realname = "***", identity_card = "******************", token, safe_mobile = "", facebook_name = "", twitter_name = "", game_center_name = "", google_name = "",
             apple_name = "", sony_name = "", tap_name = "", country = "", reactivate_ticket = "", area_code = profile.AreaCode, device_grant_ticket = ""
         },
         device_grant_required = false, realname_operation = "NONE", realperson_required = false, safe_mobile_required = false
@@ -125,7 +127,7 @@ public static class SdkEndpoints
                 if (body.RootElement.TryGetProperty("device_fp", out value) && value.ValueKind == JsonValueKind.String) supplied = value.GetString() ?? "";
             }
             if (id.Length > 512 || supplied.Length > 128) return Error(-202, "设备字段过长");
-            string fingerprint = supplied.Length > 0 ? supplied : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id.Length == 0 ? "ellen" : id)))[..13];
+            string fingerprint = supplied.Length > 0 ? supplied : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id.Length == 0 ? "nanafey" : id)))[..13];
             return Success(new { device_fp = fingerprint, code = 200, msg = "ok" });
         }
         catch (JsonException) { return Error(-202, "无效设备请求"); }

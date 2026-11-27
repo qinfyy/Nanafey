@@ -3,13 +3,13 @@ using Ellen.Configuration;
 using Ellen.Database;
 using Ellen.Gateway;
 using Ellen.Http;
-using Ellen.Resources;
+using Nanafey.Protocol;
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.File(Path.Combine(Directory.GetCurrentDirectory(), "logs", "ellen-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
+    .WriteTo.File(Path.Combine(Directory.GetCurrentDirectory(), "logs", "nanafey-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
     .CreateLogger();
 
 try
@@ -20,23 +20,19 @@ try
         .ReadFrom.Configuration(builder.Configuration)
         .Enrich.FromLogContext()
         .WriteTo.Console()
-        .WriteTo.File(Path.Combine(Directory.GetCurrentDirectory(), "logs", "ellen-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
+        .WriteTo.File(Path.Combine(Directory.GetCurrentDirectory(), "logs", "nanafey-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
         .CreateLogger();
     builder.Host.UseSerilog();
     builder.WebHost.UseUrls($"http://0.0.0.0:{Config.Server.HttpPort}");
     builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
     builder.Services.AddHostedService<GatewayHostedService>();
-    builder.Services.AddSingleton<HotfixService>();
-    builder.Services.AddHttpClient("hotfix", client => client.Timeout = TimeSpan.FromSeconds(Config.Hotfix.RequestTimeoutSeconds))
-        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-    ResourcesLoader.Load(Config.GameData);
     GameDatabase.Initialize(Config.Database);
     using var database = GameDatabase.Instance;
     WebApplication app = builder.Build();
-    _ = app.Services.GetRequiredService<HotfixService>();
     app.UseSerilogRequestLogging();
-    app.MapGet("/", () => Results.Json(new { status = "ok", tables = GameTableCatalog.Instance.LoadedTableCount }));
-    app.MapAccountEndpoints(); app.MapDispatchEndpoints(); app.MapSdkEndpoints(); app.MapGameMasterEndpoints();
+    int protocolCount = Enum.GetValues<CmdId>().Length;
+    app.MapGet("/", () => Results.Json(new { status = "ok", server = "Nanafey", game = "NexusAnima", transport = "KCP", protocols = protocolCount }));
+    app.MapAccountEndpoints(); app.MapSdkEndpoints(); app.MapDispatchEndpoints(); app.MapGameMasterEndpoints();
     await app.RunAsync();
 }
 catch (Exception exception)

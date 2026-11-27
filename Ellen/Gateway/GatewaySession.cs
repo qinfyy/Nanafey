@@ -4,8 +4,7 @@ using Ellen.Configuration;
 using Ellen.Game;
 using Ellen.Gateway.Protocol;
 using Ellen.Kcp;
-using Ellen.Proto;
-using Google.Protobuf;
+using Nanafey.Protocol;
 using Serilog;
 
 namespace Ellen.Gateway;
@@ -27,9 +26,7 @@ public sealed class GatewaySession
     public long LastActivity => _transport.LastActivity;
     public bool IsClosed => Volatile.Read(ref _closed) != 0;
     public bool IsLoggedIn { get; private set; }
-    public bool IsLoginFinished { get; internal set; }
     public Player? Player { get; private set; }
-    public byte[] RequestHead { get; private set; } = [];
     public Task Completion { get; private set; } = Task.CompletedTask;
     internal GatewaySession(uint conv, uint token, uint data, IPEndPoint remote, Action<byte[], int> output,
         Action<uint> disconnect, Action<GatewaySession> onClosed)
@@ -62,10 +59,12 @@ public sealed class GatewaySession
                     int length = NetPacket.GetFrameLength(_input.ReadableSpan, Config.Server.MaxFrameBytes);
                     if (_input.ReadableBytes < length) continue;
                     var packet = NetPacket.Parse(_input.ReadBytes(length), Config.Server.MaxFrameBytes);
-                    Log.Information("接收数据包 {Command} ({CommandId})", (CmdIds)packet.CmdId, packet.CmdId);
-                    if (!GatewayRouter.CanHandle(packet.CmdId))
+                    var id = (CmdId)packet.CmdId;
+                    string? command = Enum.GetName(id);
+                    Log.Debug("接收数据包 {Command} ({CommandId})", command, packet.CmdId);
+                    if (!GatewayRouter.CanHandle(id))
                     {
-                        Log.Debug("忽略未处理的数据包 {Command} ({CommandId})", (CmdIds)packet.CmdId, packet.CmdId);
+                        Log.Debug("忽略未注册的数据包 {Command} ({CommandId})", command, packet.CmdId);
                         continue;
                     }
                     if (Interlocked.Add(ref _pendingBytes, length) > Config.Server.MaxPendingBytes)
@@ -86,28 +85,27 @@ public sealed class GatewaySession
     }
     public void Authenticate(Player player)
     {
-        if (IsClosed || IsLoggedIn) throw new PlayerActionException(1, "会话无法再次认证。");
+        if (IsClosed || Player is not null) throw new PlayerActionException(1, "会话无法再次认证。");
         Player = player;
     }
-    internal void Login()
+    public void Login()
     {
         var player = Player ?? throw new PlayerActionException(1, "会话未认证。");
         player.RequireLock();
-        if (IsClosed) throw new IOException("登录连接已断开。");
+        if (IsClosed || IsLoggedIn) throw new PlayerActionException(1, "会话无法登录。");
         var old = player.Session; player.Session = this; IsLoggedIn = true;
         if (old is not null && !ReferenceEquals(old, this)) old.Close(1);
     }
-    public void Send(CmdIds command, IMessage message, ReadOnlySpan<byte> header = default)
+    public void Send(CmdId command, ReadOnlySpan<byte> body, ReadOnlySpan<byte> header = default)
     {
         if (IsClosed) return;
-        if (header.IsEmpty && message.Descriptor.Name.EndsWith("ScRsp", StringComparison.Ordinal)) header = RequestHead;
-        byte[] frame = NetPacket.Pack((ushort)command, message, header, Config.Server.MaxFrameBytes);
+        byte[] frame = NetPacket.Pack((ushort)command, body, header, Config.Server.MaxFrameBytes);
         lock (_inputLock)
         {
             if (IsClosed) return;
             _transport.Send(frame);
         }
-        Log.Information("发送数据包 {Command} ({CommandId})", command, (int)command);
+        Log.Debug("发送数据包 {Command} ({CommandId})", Enum.GetName(command), (ushort)command);
     }
     public void Close(uint reason = 0)
     {
@@ -127,12 +125,10 @@ public sealed class GatewaySession
                 if (IsClosed) break;
                 try
                 {
-                    RequestHead = packet.Header;
-                    GatewayRouter.Dispatch(this, packet.CmdId, packet.Body);
+                    GatewayRouter.Dispatch(this, packet);
                 }
                 finally
                 {
-                    RequestHead = [];
                     Interlocked.Add(ref _pendingBytes, -(NetPacket.MinimumSize + packet.Header.Length + packet.Body.Length));
                 }
             }
@@ -154,7 +150,7 @@ public sealed class GatewaySession
                     }
                 }
             }
-            IsLoggedIn = IsLoginFinished = false; Player = null; _onClosed(this);
+            IsLoggedIn = false; Player = null; _onClosed(this);
         }
     }
 }

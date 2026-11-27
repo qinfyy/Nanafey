@@ -7,7 +7,6 @@ public static class Config
     public static DatabaseOptions Database { get; private set; } = new();
     public static AccountOptions Account { get; private set; } = new();
     public static GameDataOptions GameData { get; private set; } = new();
-    public static HotfixOptions Hotfix { get; private set; } = new();
     public static GameMasterOptions GameMaster { get; private set; } = new();
 
     public static void Initialize(IConfiguration configuration, string contentRootPath)
@@ -17,7 +16,6 @@ public static class Config
         Database = DatabaseOptions.FromConfiguration(configuration, contentRootPath);
         Account = AccountOptions.FromConfiguration(configuration);
         GameData = GameDataOptions.FromConfiguration(configuration, contentRootPath);
-        Hotfix = HotfixOptions.FromConfiguration(configuration, contentRootPath);
         GameMaster = GameMasterOptions.FromConfiguration(configuration);
     }
 }

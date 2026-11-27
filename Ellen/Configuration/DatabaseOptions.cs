@@ -4,7 +4,7 @@ public sealed class DatabaseOptions
 {
     public const string SectionName = "Database";
 
-    public string Path { get; init; } = "save";
+    public string Path { get; init; } = "save/Nanafey.db";
 
     public static DatabaseOptions FromConfiguration(IConfiguration configuration, string contentRootPath)
     {

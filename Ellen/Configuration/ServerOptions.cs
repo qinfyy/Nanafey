@@ -8,9 +8,10 @@ public sealed class ServerOptions
     public string AdvertiseHost { get; init; } = "127.0.0.1";
     public int AdvertisePort { get; init; } = 24088;
     public string AdvertiseIpv6 { get; init; } = string.Empty;
-    public string Region { get; init; } = "cn_prod_gf01";
-    public string RegionTitle { get; init; } = "Demo";
-    public string ClientVersion { get; init; } = "CNBETAWin4.7.51";
+    public string Region { get; init; } = "nexusanima_local";
+    public string RegionTitle { get; init; } = "Nanafey";
+    public string SdkEnv { get; init; } = "2";
+    public string ClientVersion { get; init; } = "CNCBWindows0.75.2";
     public string TimeZone { get; init; } = "China Standard Time";
     public int MaxFrameBytes { get; init; } = 16 * 1024 * 1024;
     public int IdleTimeoutSeconds { get; init; } = 120;
@@ -30,6 +31,8 @@ public sealed class ServerOptions
             throw new InvalidOperationException("HTTP/KCP 端口无效或冲突");
         if (string.IsNullOrWhiteSpace(options.AdvertiseHost) || string.IsNullOrWhiteSpace(options.Region))
             throw new InvalidOperationException("AdvertiseHost 和 Region 不能为空");
+        if (string.IsNullOrWhiteSpace(options.RegionTitle) || string.IsNullOrWhiteSpace(options.SdkEnv))
+            throw new InvalidOperationException("RegionTitle 和 SdkEnv 不能为空");
         if (options.MaxFrameBytes < 4096 || options.MaxFrameBytes > 32 * 1024 * 1024 || options.IdleTimeoutSeconds < 1 || options.SaveIntervalSeconds < 1)
             throw new InvalidOperationException("帧长度与超时配置无效");
         if (options.MaxSessions < 1 || options.MaxPendingBytes < options.MaxFrameBytes || options.MaxPendingBytes > 256 * 1024 * 1024 || options.KcpIntervalMs is < 1 or > 100 ||

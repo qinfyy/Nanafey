@@ -15,36 +15,68 @@ public static class AccountEndpoints
 
     public static void MapAccountEndpoints(this WebApplication app)
     {
-        app.MapPost("/account/ma-cn-passport/app/loginByMobileCaptcha", LoginByMobileCaptchaAsync);
+        app.MapPost("/account/ma-cn-passport/app/loginByMobileCaptcha", () => Error(-202, "未配置短信验证码认证。"));
         app.MapPost("/account/ma-cn-passport/app/loginByPassword", LoginByPasswordAsync);
         app.MapPost("/account/ma-cn-session/app/verify", VerifyAsync);
         app.MapPost("/account/ma-cn-session/app/getUserInfo", GetUserInfoAsync);
         app.MapPost("/account/ma-cn-session/app/exchange", ExchangeAsync);
-        app.MapPost("/hkrpg_cn/combo/granter/login/v2/login", ComboLoginAsync);
-        app.MapPost("/hkrpg_global/combo/granter/login/v2/login", ComboLoginAsync);
-        foreach (string game in new[] { "hkrpg_cn", "hkrpg_global" })
+        foreach (string product in SdkEndpoints.Products)
         {
-            app.MapPost($"/{game}/account/ma-passport/api/appLoginByPassword", LoginByPasswordAsync);
-            app.MapPost($"/{game}/account/ma-passport/token/verifySToken", VerifyAsync);
+            var group = app.MapGroup("/" + product);
+            group.MapPost("/combo/granter/login/v2/login", ComboLoginAsync);
+            group.MapPost("/account/ma-passport/api/appLoginByPassword", PassportLogin);
+            group.MapPost("/account/ma-passport/token/verifySToken", PassportVerifySToken);
         }
     }
 
-    private static IResult LoginByMobileCaptchaAsync([FromBody] MobileCaptchaLoginRequest? request)
+    private static IResult PassportLogin(HttpContext context, [FromBody] PasswordLoginRequest? request)
     {
-        if (request is null)
-        {
-            return Error(-202, "登录请求格式错误");
-        }
+        context.Response.Headers.CacheControl = "no-store";
+        if (request is null) return Error(-202, "登录请求格式错误");
 
         try
         {
-            AccountTokenResult result = GameDatabase.Instance.LoginAccountByMobileCaptcha(request.Mobile, request.AreaCode, request.Captcha, Config.Account.AutoCreate);
-            return LoginSuccess(result);
+            string account = SdkCredentials.Decrypt(request.Account);
+            string password = SdkCredentials.Decrypt(request.Password);
+            var result = GameDatabase.Instance.LoginAccountByPassword(account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
+            return Results.Json(new
+            {
+                retcode = 0, message = "OK",
+                data = new
+                {
+                    token = new { token_type = result.TokenType, token = result.Token },
+                    user_info = CreateUserInfo(result.Account),
+                    ext_user_info = new { guardian_email = "", birth = "0" },
+                    reactivate_action_ticket = "",
+                    bind_email_action_ticket = ""
+                }
+            });
         }
         catch (AccountIdentityException exception)
         {
-            return Error(exception.Retcode, exception.Message);
+            return exception.Retcode == -10 ? Error(-10, exception.Message) : Error(-101, "账号或密码错误。");
         }
+    }
+
+    private static IResult PassportVerifySToken(HttpContext context, [FromBody] StokenVerifyRequest? request)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (request is null) return Error(-101, "登录令牌无效或过期。");
+        try
+        {
+            var result = GameDatabase.Instance.VerifyAccountSession(request.Mid, 1, request.Stoken, refresh: false);
+            return Results.Json(new
+            {
+                retcode = 0, message = "OK",
+                data = new
+                {
+                    user_info = CreateUserInfo(result.Account),
+                    tokens = new[] { new { token_type = 1, token = request.Stoken } },
+                    ext_user_info = new { guardian_email = "", birth = "0" }
+                }
+            });
+        }
+        catch (AccountIdentityException) { return Error(-101, "登录令牌无效或过期。"); }
     }
 
     private static IResult LoginByPasswordAsync([FromBody] PasswordLoginRequest? request)
@@ -56,8 +88,8 @@ public static class AccountEndpoints
 
         try
         {
-            if (request.IsCrypto && Config.Account.VerifyPassword) return Error(-202, "本服启用密码校验，请使用明文 SDK 密码登录");
-            AccountTokenResult result = GameDatabase.Instance.LoginAccountByPassword(request.Account, request.IsCrypto ? "" : request.Password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
+            string password = request.IsCrypto ? SdkCredentials.Decrypt(request.Password) : request.Password;
+            AccountTokenResult result = GameDatabase.Instance.LoginAccountByPassword(request.Account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
             return LoginSuccess(result);
         }
         catch (AccountIdentityException exception)
@@ -179,7 +211,7 @@ public static class AccountEndpoints
                 message = "OK",
                 data = new
                 {
-                    combo_id = result.ComboToken[..16],
+                    combo_id = result.Account.Aid,
                     open_id = result.Account.Aid,
                     combo_token = result.ComboToken,
                     data = "{\"guest\":false}",
@@ -229,12 +261,13 @@ public static class AccountEndpoints
         mid = account.Aid,
         account_name = account.AccountName,
         email = account.Email,
-        is_email_verify = account.Email.Length == 0 ? 0 : 1,
+        is_email_verify = 0,
         area_code = account.AreaCode,
         mobile = account.Mobile,
         safe_area_code = string.Empty,
         safe_mobile = string.Empty,
-        realname = "MHY",
+        // Local compatibility markers, not personal identity data. Empty values open the official authentication page.
+        realname = "***",
         identity_code = "******************",
         rebind_area_code = string.Empty,
         rebind_mobile = string.Empty,
@@ -257,19 +290,10 @@ public static class AccountEndpoints
     private static IResult Error(int retcode, string message) => Results.Json(new { retcode, message, data = (object?)null, });
 
 
-    private sealed class MobileCaptchaLoginRequest
+    private sealed class StokenVerifyRequest
     {
-        [JsonPropertyName("mobile")]
-        public string Mobile { get; init; } = string.Empty;
-
-        [JsonPropertyName("captcha")]
-        public string Captcha { get; init; } = string.Empty;
-
-        [JsonPropertyName("action_type")]
-        public string ActionType { get; init; } = string.Empty;
-
-        [JsonPropertyName("area_code")]
-        public string AreaCode { get; init; } = string.Empty;
+        [JsonPropertyName("mid")] public string Mid { get; init; } = string.Empty;
+        [JsonPropertyName("stoken")] public string Stoken { get; init; } = string.Empty;
     }
 
     private sealed class PasswordLoginRequest

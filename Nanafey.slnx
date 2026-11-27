@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="CmdId/CmdId.csproj" />
+  <Project Path="CmdId.Build/CmdId.Build.csproj" />
+  <Project Path="Ellen/Nanafey.csproj" />
+  <Project Path="../AbcConfig/AbcDumper.Proto/AbcDumper.Proto.csproj" />
+  <Project Path="../AbcConfig/AbcDumper.Bin.Serialization/AbcDumper.Bin.Serialization.csproj" />
+  <Project Path="../AbcConfig/AbcDumper.Proto.Build/AbcDumper.Proto.Build.csproj" />
+  <Project Path="Kcp/Kcp.csproj" />
+</Solution>

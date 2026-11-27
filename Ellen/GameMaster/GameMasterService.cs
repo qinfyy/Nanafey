@@ -33,7 +33,7 @@ public static class GameMasterService
                 if (ReferenceEquals(target, sender?.Player) && !ReferenceEquals(target.Session, sender)) return GmCommandResult.Failure("会话已被替换。");
                 context.Target = target;
                 command.Execute(context);
-                target.Save(); target.Sync();
+                target.Save();
             }
             return new(0, context.Messages.Count == 0 ? ["执行成功。"] : context.Messages);
         }
