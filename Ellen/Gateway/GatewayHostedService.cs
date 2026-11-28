@@ -15,6 +15,7 @@ public sealed class GatewayHostedService : BackgroundService
     private readonly ConcurrentDictionary<uint, GatewaySession> _sessions = new();
     private readonly Dictionary<IPEndPoint, GatewaySession> _endpoints = [];
     private Socket? _socket;
+    private uint _lastConv;
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -93,12 +94,12 @@ public sealed class GatewayHostedService : BackgroundService
             existing.Close(1); _endpoints.Remove(remote);
         }
         if (_sessions.Count >= Config.Server.MaxSessions) { Log.Warning("KCP 会话数达到上限，拒绝 {Remote}", remote); return; }
-        uint conv, token;
-        do { conv = RandomId(); } while (_sessions.ContainsKey(conv));
-        token = RandomId(); uint assignedConv = conv, assignedToken = token;
+        if (_lastConv == uint.MaxValue) _lastConv = 0;
+        uint conv = ++_lastConv;
+        uint token = RandomId();
         GatewaySession session = new(conv, token, data, remote,
             (output, count) => _socket!.SendTo(output.AsSpan(0, count), SocketFlags.None, remote),
-            reason => SendOperation(remote, new(KcpControlPacket.Disconnect, assignedConv, assignedToken, reason)),
+            reason => SendOperation(remote, new(KcpControlPacket.Disconnect, conv, token, reason)),
             closed =>
             {
                 _sessions.TryRemove(closed.Conv, out _);
