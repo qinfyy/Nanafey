@@ -1,0 +1,52 @@
+{
+    "file_list": [
+        {
+            "path": "/BaseDeviceProfile.bin",
+            "md5": "9437975b6bcb6ca18d3cad09fb01745f"
+        },
+        {
+            "path": "/BaseSettings.bin",
+            "md5": "15a9f6a75490f94ba10de53d9227907f"
+        },
+        {
+            "path": "/DefaultDeviceProfile.bin",
+            "md5": "eff146d375b1f9875eace186a808a908"
+        },
+        {
+            "path": "/DefaultSettings.bin",
+            "md5": "62ec8c5bcc8ae45aa1ee224c7bde9175"
+        },
+        {
+            "path": "/Android/BaseDeviceProfile.bin",
+            "md5": "445281bf1e9e56a5d22647d84b74c073"
+        },
+        {
+            "path": "/Android/DefaultDeviceProfile.bin",
+            "md5": "02a20e1cc106e8c1482bad5b548e1cf7"
+        },
+        {
+            "path": "/iOS/BaseDeviceProfile.bin",
+            "md5": "3f721f18107f6c3fb5d1a8113ccbd5f3"
+        },
+        {
+            "path": "/iOS/DefaultDeviceProfile.bin",
+            "md5": "a8a2775a481eec6012e622901c85f44f"
+        },
+        {
+            "path": "/PS5/BaseDeviceProfile.bin",
+            "md5": "e04df14d2cfb1bc855b2e0a0bd0b42bf"
+        },
+        {
+            "path": "/PS5/DefaultDeviceProfile.bin",
+            "md5": "788bf94c8fd531c301e4efbc1c513c8f"
+        },
+        {
+            "path": "/Windows/BaseDeviceProfile.bin",
+            "md5": "2a74832712385b9a3e689dd83779a6b5"
+        },
+        {
+            "path": "/Windows/DefaultDeviceProfile.bin",
+            "md5": "da7f426719284b72581ca3f37ee82bde"
+        }
+    ]
+}

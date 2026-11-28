@@ -1,34 +1,77 @@
 # Nanafey
 
-NexusAnima 服务端框架。UDP Socket、KCP 会话和监听逻辑沿用原项目；Dispatch 提供区服列表、区服详情和热更地址；Gateway 处理登录和基础冒险数据。
+Nanafey 是面向《崩坏：因缘精灵》的协议研究与本地服务端项目。当前服务端以 Windows 客户端 `CNCBWindows0.75.2` 为目标。
 
-- 协议项目直接引用同级 `AbcConfig` 仓库。客户端目录在 `Ellen/appsettings.json` 的 `GameData` 下配置。
-- 构建时，`CmdId.Build` 从 `CmdId/CmdIds.txt` 和 `CmdId/NameTranslation.txt` 生成 `Nanafey.Protocol.CmdId : ushort`，用于网关注册和日志；NT 使用 `;` 注释，更新后重新构建即可，服务运行时无需命令表。
-- SDK 使用 `abc_cn`、`abc_global` 和 `abc` 路由，账号密码及令牌由本地身份系统处理。SDK、Dispatch RSA 均使用 .NET 原生 `RSA.FromXmlString`，直接读取 `Ellen/Keys` 中的 XML 私钥。
-- SQLite 默认使用 `Ellen/save/Nanafey-v2.db`。`users` 保存账号，`players` 保存玩家身份和 `Ellen/Database/PlayerSaveData.proto` 定义的存档 BLOB。
-- 密码以明文存入 `users.Password`，不使用哈希或盐；`Account:VerifyPassword` 控制密码校验，会话及游戏票据仍由本地数据库校验。开发阶段直接使用新表结构，不提供旧库兼容。
+## 功能与进度
 
-## 密钥
+- [x] SDK 登录
+- [x] 游戏进门
 
-`Ellen/Keys` 只存含完整私钥参数的 `RSAKeyValue` XML。服务端通过 .NET `RSA.FromXmlString` 直接加载，Dispatch 内容加密所需的客户端公钥由对应私钥派生。Patch 继续使用 `ABCPatch/assets` 下的 XML 公钥。
+## 环境与依赖
 
-| 私钥文件 | 来源及用途 |
-| --- | --- |
-| `SdkPrivateKey.xml` | 来自 `hoyo-sdk/rsa/private_key.der`，用于 SDK 凭据解密 |
-| `DispatchPrivateKey.xml` | 来自 `parayaya-ns/dispatch-server/server_private_key.der`，用于 Dispatch 正文签名 |
-| `DispatchClientPrivateKey.xml` | 来自客户端 Dump，按参考服 `client_public_key.der` 的公开参数匹配；服务端仅派生公钥以加密 Dispatch 正文 |
+- .NET 10 SDK。
 
-转换命令为 `pwsh ./tools/Convert-ReferenceKeys.ps1`，只改变容器格式，不生成新密钥或修改参考项目。脚本默认读取 `D:\Games\NexusAnima Game\DUMP\Script_IDA\il2cpp.json`，可用 `-ClientDumpPath` 指定其他 Dump。脚本同时从 SDK、Dispatch 服务端私钥导出 `ABCPatch/assets/sdk_public_key.xml`、`server_public_key.xml`，只包含 Modulus、Exponent。转换后重新编译服务端和 Patch，并在客户端完全退出后更新 `ext.dll`。
+## 快速上手
 
-## Dispatch
+### 1. 构建
 
-- `GET /query_dispatch` 返回 Base64 protobuf 文本。当前提供 `Server.Region` 对应的单一区服，标题和 SDK 环境由 `RegionTitle`、`SdkEnv` 配置，主、备用详情地址均使用服务器配置生成，不读取请求 Host。默认使用官方 `SdkEnv=0`，由 `AccountPlatNative.dll` 登录。
-- `GET /query_gateserver` 返回 JSON：`content` 是客户端公钥分块 PKCS#1 v1.5 加密后的 Base64，`sign` 是原始 protobuf 的 RSA-SHA256/PKCS#1 v1.5 签名 Base64。游戏地址来自 `AdvertiseHost`、`AdvertisePort`，`UseTcp=false` 保持 KCP。响应随启动配置固定，修改配置后需要重启。
-- 两个接口均使用 `AbcDumper.Proto` 生成模型与 `AbcDumper.Bin.Serialization` 编码。语义名只写入共享仓库的 `NameTranslation.txt`，不修改 `dump.proto`。版本证据和未实现范围见 [Dispatch 0.75.2](docs/dispatch-0.75.2.md)。
-- `Ellen/Http/DispatchEndpoints.cs` 直接初始化共享 `Gateserver` 模型，硬编码 2026-11-27 官服 HAR 的六类热更目录、布尔值及其他网关字段，不依赖外部 JSON。内置版本必须与 `Server.ClientVersion` 一致；下发时填入本服区服、IP、端口、成功码，并将六类目录改为本服 CDN 代理地址。CDN 反代路由也在同一文件中注册。
-- 热更统一通过 `http://{AdvertiseHost}:{HttpPort}/cdn/autopatchcn.bhyyjl.com/...` 反向代理，仅允许固定 HTTPS 上游的六类资源目录。支持 GET/HEAD、Range、条件缓存、206/304 和流式传输，不转发 SDK 凭据或 Cookie，也不自动刷新资源快照。Patch 的 `server_url` 应指向同一服务。
-- env0 的原生 Passport 登录支持无 `is_crypto` 的双字段 RSA 请求及显式 `is_crypto` 的旧请求；设备检查验证本地有效 Combo 票据。`Ec2b` 字段仍留空，现有网关尚未支持对应的全帧 XOR 派生。客户端仍需使用与参考服 Dispatch 私钥配套的验签公钥。
+在仓库根目录执行以下命令。
 
-## Gateway
+```powershell
+dotnet build Nanafey.slnx
+```
 
-已验证客户端可通过 KCP 握手并请求 `GetPlayerToken`、`PlayerLogin`。注册集中在 `GatewayRouter.cs`，业务处理器负责反序列化；空应答仅限明确列出的请求。网关记录未注册的命令 ID 和正文长度，不输出票据正文。基础场景已提供服务端处理器，但客户端进场尚未验证。
+需要发布到独立目录时，从根目录执行以下命令。
+
+```powershell
+dotnet publish Ellen/Nanafey.csproj -c Release -o ./publish/Nanafey
+```
+
+### 2. 配置
+
+配置文件位于 [Ellen/appsettings.json](Ellen/appsettings.json)。下表列出连接和本地调试常用的配置项。
+
+| 配置项 | 默认值 | 用途 |
+| --- | --- | --- |
+| `Server:HttpPort` | `21000` | HTTP 监听端口，也是调度和热更对外 URL 使用的端口 |
+| `Server:GamePort` | `23301` | 本机 UDP/KCP 监听端口 |
+| `Server:AdvertiseHost` | `127.0.0.1` | 调度下发的客户端可达地址。跨设备连接时填局域网地址或域名 |
+| `Server:AdvertisePort` | `23301` | 调度下发的 UDP/KCP 端口 |
+| `Server:ClientVersion` | `CNCBWindows0.75.2` | 必须与 Dispatch 当前的内置快照相符 |
+| `Server:SdkEnv` | `0` | 区服下发的 SDK 环境 |
+| `GameData:GameDirectory` | `D:\Games\NexusAnima Game` | 本机客户端目录 |
+| `Database:Path` | `save/Nanafey-v2.db` | SQLite 文件路径，默认相对于服务内容根目录 |
+| `Account:AutoCreate` | `true` | 首次登录时自动创建账号 |
+| `Account:VerifyPassword` | `true` | 校验本地密码 |
+| `Account:AccountEncryption` | `true` | 按 SDK 请求格式解密账号。设为 `false` 时直接读取账号字段，密码仍按原规则处理 |
+| `GameMaster:ApiKey` | 空 | 为空时 HTTP GM 仅允许本机访问 |
+
+SQLite 的 `users` 表保存账号，`players` 表保存玩家身份和 `Ellen/Database/PlayerSaveData.proto` 定义的 BLOB。启用密码校验时本地密码以明文存储，请使用独立的测试账号与密码。SDK 和 Dispatch 使用 `Ellen/Keys` 中的 RSA XML 私钥。
+
+### 3. 启动
+
+从仓库根目录运行服务端。
+
+```powershell
+dotnet run --project Ellen/Nanafey.csproj
+```
+
+发布版从发布目录运行 `dotnet Nanafey.dll`。默认 HTTP 端口为 `21000`，游戏网关使用 `23301/UDP`。开发环境的 Debug 日志配置位于 `Ellen/appsettings.Development.json`，从源码启动时日志写入 `Ellen/logs`。
+
+## GM
+
+本机访问 `GET /api/gm?content=help` 查看命令。设置 `GameMaster:ApiKey` 后通过 `Authorization: Bearer <密钥>` 或 `access_token` 提供凭据，两者择一。
+
+## 免责声明
+
+1. 本项目仅供计算机网络通信协议分析、逆向工程技术研究以及个人学习交流使用。
+2. 本项目不包含任何商业游戏的专有受版权保护资产（如音频、模型、贴图及客户端二进制文件）。
+3. 请勿将本项目用于任何形式的商业用途或侵犯第三方版权持有者权益的活动。
+
+## 贡献
+
+开发时，如果您使用 Vibe Coding 进行开发，请让 Agent 遵守各 AGENTS.md 中的开发约定
+
+## 许可
+
+许可信息见 [LICENSE.txt](LICENSE.txt)。

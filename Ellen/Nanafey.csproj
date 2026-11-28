@@ -21,6 +21,9 @@
   <ItemGroup>
     <AdditionalFiles Include="Database/PlayerSaveData.proto" RepeatedAsList="true" />
     <Content Remove="save/**" />
+    <Content Remove="Autopatch/**" />
+    <None Remove="Autopatch/**" />
+    <Content Include="Autopatch/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Keys/*PrivateKey.xml" LogicalName="Nanafey.Keys.%(Filename)" />
   </ItemGroup>
 </Project>

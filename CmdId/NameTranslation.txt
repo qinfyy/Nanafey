@@ -81,4 +81,3 @@ B6E8F5981F207BAD GetAdventureGuideDataRsp
 F547B642C4A152F2 GetPataActivityReq
 A3572477CC4DB676 GetPataActivityRsp
 
-; 已核对配对、未确认用途的登录后查询保留原名：1501→1510、1449→1367、360→384、1089→1147。

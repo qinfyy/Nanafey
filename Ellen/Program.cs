@@ -26,7 +26,6 @@ try
     builder.WebHost.UseUrls($"http://0.0.0.0:{Config.Server.HttpPort}");
     builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
     builder.Services.AddHostedService<GatewayHostedService>();
-    builder.Services.AddDispatchServices();
     GameDatabase.Initialize(Config.Database);
     using var database = GameDatabase.Instance;
     WebApplication app = builder.Build();
