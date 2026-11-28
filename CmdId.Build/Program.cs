@@ -1,16 +1,16 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-if (args.Length != 2)
+if (args.Length != 3)
 {
-    Console.Error.WriteLine("Usage: CmdId.Build <CmdIds.txt> <CmdId.g.cs>");
+    Console.Error.WriteLine("Usage: CmdId.Build <CmdIds.txt> <NameTranslation.txt> <CmdId.g.cs>");
     return 1;
 }
 
 try
 {
-    var commands = ReadCommands(Path.GetFullPath(args[0]));
-    string output = Path.GetFullPath(args[1]);
+    var commands = ReadCommands(Path.GetFullPath(args[0]), ReadTranslations(Path.GetFullPath(args[1])));
+    string output = Path.GetFullPath(args[2]);
     Directory.CreateDirectory(Path.GetDirectoryName(output)!);
     using var writer = File.CreateText(output);
     writer.NewLine = "\n";
@@ -21,7 +21,7 @@ try
     writer.WriteLine("{");
     foreach (var (name, id) in commands)
     {
-        // Only names that do not start with a capital can be C# keywords.
+        // 小写标识符可能与 C# 关键字重名。
         string identifier = char.IsAsciiLetterUpper(name[0]) ? name : "@" + name;
         writer.WriteLine($"    {identifier} = {id.ToString(CultureInfo.InvariantCulture)},");
     }
@@ -39,24 +39,53 @@ catch (Exception exception) when (exception is IOException or UnauthorizedAccess
     return 1;
 }
 
-static List<(string Name, ushort Id)> ReadCommands(string path)
+static Dictionary<string, string> ReadTranslations(string path)
+{
+    Regex row = new(@"^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)$");
+    Dictionary<string, string> translations = new(StringComparer.Ordinal);
+    int lineNumber = 0;
+    foreach (string line in File.ReadLines(path))
+    {
+        lineNumber++;
+        string content = WithoutComment(line);
+        if (content.Length == 0) continue;
+        Match match = row.Match(content);
+        if (!match.Success)
+            throw new InvalidDataException($"{path}({lineNumber}): error CMDID003: Expected <obfuscated identifier> <semantic identifier>.");
+        string source = match.Groups[1].Value, target = match.Groups[2].Value;
+        if (translations.TryGetValue(source, out string? existing) && existing != target)
+            throw new InvalidDataException($"{path}({lineNumber}): error CMDID003: Conflicting translation for '{source}'.");
+        translations[source] = target;
+    }
+    return translations;
+}
+
+static string WithoutComment(string line)
+{
+    int comment = line.IndexOf(';');
+    return (comment < 0 ? line : line[..comment]).Trim();
+}
+
+static List<(string Name, ushort Id)> ReadCommands(string path, Dictionary<string, string> translations)
 {
     Regex row = new(@"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([0-9]+)$");
     List<(string, ushort)> commands = [];
     HashSet<string> names = new(StringComparer.Ordinal);
+    HashSet<string> sources = new(StringComparer.Ordinal);
     HashSet<ushort> ids = [];
     int lineNumber = 0;
 
     foreach (string line in File.ReadLines(path))
     {
         lineNumber++;
-        int comment = line.IndexOf(';');
-        string content = (comment < 0 ? line : line[..comment]).Trim();
+        string content = WithoutComment(line);
         if (content.Length == 0) continue;
 
         Match match = row.Match(content);
         if (!match.Success) throw Error("Expected a C# identifier and a decimal command ID: NAME = ID.");
-        string name = match.Groups[1].Value;
+        string source = match.Groups[1].Value;
+        if (!sources.Add(source)) throw Error($"Duplicate command name '{source}'.");
+        string name = translations.GetValueOrDefault(source, source);
         if (name is "CmdId" or "value__") throw Error($"'{name}' is reserved in this enum.");
         if (!ushort.TryParse(match.Groups[2].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out ushort id))
             throw Error("Command ID must be between 0 and 65535.");
@@ -66,6 +95,8 @@ static List<(string Name, ushort Id)> ReadCommands(string path)
     }
 
     if (commands.Count == 0) throw Error("No command IDs found.");
+    foreach (string source in translations.Keys)
+        if (!sources.Contains(source)) throw Error($"Translation source '{source}' was not found in CmdIds.txt.");
     return commands;
 
     InvalidDataException Error(string message) => new($"{path}({Math.Max(1, lineNumber)}): error CMDID001: {message}");

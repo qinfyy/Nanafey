@@ -103,6 +103,14 @@ public sealed partial class GameDatabase
         return account is not null && account.ComboChannelId == channelId && account.ComboExpires > Now && TokenMatches(account.ComboToken, comboToken);
     }
 
+    public bool ValidateAccountDeviceTicket(string aid, string comboToken)
+    {
+        if (!uint.TryParse(aid, out uint id)) return false;
+        using var db = CreateContext();
+        var account = db.Accounts.AsNoTracking().SingleOrDefault(value => value.Aid == id);
+        return account is not null && account.ComboChannelId > 0 && account.ComboExpires > Now && TokenMatches(account.ComboToken, comboToken);
+    }
+
     private static AccountEntity FindAccount(GameDbContext db, string aid) => uint.TryParse(aid, out uint id)
         ? db.Accounts.SingleOrDefault(value => value.Aid == id) ?? throw new AccountIdentityException(-201, "账号不存在。")
         : throw new AccountIdentityException(-201, "账号不存在。");

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Threading.Channels;
+using AbcDumper.Bin.Serialization;
+using AbcDumper.Proto;
 using Ellen.Configuration;
 using Ellen.Game;
 using Ellen.Gateway.Protocol;
@@ -61,10 +63,11 @@ public sealed class GatewaySession
                     var packet = NetPacket.Parse(_input.ReadBytes(length), Config.Server.MaxFrameBytes);
                     var id = (CmdId)packet.CmdId;
                     string? command = Enum.GetName(id);
-                    Log.Debug("接收数据包 {Command} ({CommandId})", command, packet.CmdId);
+                    Log.Debug("接收数据包 {Command} ({CommandId})",
+                        command, packet.CmdId, Conv, packet.Header.Length, packet.Body.Length);
                     if (!GatewayRouter.CanHandle(id))
                     {
-                        Log.Debug("忽略未注册的数据包 {Command} ({CommandId})", command, packet.CmdId);
+                        Log.Warning("会话 {Conv} 收到未注册的数据包 {Command} ({CommandId})，正文 {BodyLength} 字节", Conv, command, packet.CmdId, packet.Body.Length);
                         continue;
                     }
                     if (Interlocked.Add(ref _pendingBytes, length) > Config.Server.MaxPendingBytes)
@@ -85,16 +88,32 @@ public sealed class GatewaySession
     }
     public void Authenticate(Player player)
     {
+        player.RequireLock();
         if (IsClosed || Player is not null) throw new PlayerActionException(1, "会话无法再次认证。");
         Player = player;
     }
-    public void Login()
+    internal bool CompleteLogin(PlayerLoginRsp response)
     {
         var player = Player ?? throw new PlayerActionException(1, "会话未认证。");
         player.RequireLock();
-        if (IsClosed || IsLoggedIn) throw new PlayerActionException(1, "会话无法登录。");
-        var old = player.Session; player.Session = this; IsLoggedIn = true;
-        if (old is not null && !ReferenceEquals(old, this)) old.Close(1);
+        byte[] body = AbcProtoSerializer.Default.Serialize(response);
+        GatewaySession? old;
+        lock (_inputLock)
+        {
+            if (IsClosed) return false;
+            if (IsLoggedIn) throw new PlayerActionException(1, "会话已经登录。");
+            // 入队失败时保留原会话和玩家的登录状态。
+            Send(CmdId.PlayerLoginRsp, body);
+            old = player.Session;
+            player.Session = this;
+            IsLoggedIn = true;
+        }
+        if (old is not null && !ReferenceEquals(old, this))
+        {
+            Log.Debug("会话 {Conv} 替换玩家 {Uid} 的旧会话 {OldConv}", Conv, player.Uid, old.Conv);
+            old.Close(1);
+        }
+        return true;
     }
     public void Send(CmdId command, ReadOnlySpan<byte> body, ReadOnlySpan<byte> header = default)
     {
@@ -105,8 +124,10 @@ public sealed class GatewaySession
             if (IsClosed) return;
             _transport.Send(frame);
         }
-        Log.Debug("发送数据包 {Command} ({CommandId})", Enum.GetName(command), (ushort)command);
+        Log.Debug("发送数据包 {Command} ({CommandId})",
+            Enum.GetName(command), (ushort)command, Conv, header.Length, body.Length);
     }
+    public void SendProto(CmdId command, object body) => Send(command, AbcProtoSerializer.Default.Serialize(body).AsSpan());
     public void Close(uint reason = 0)
     {
         lock (_inputLock)
@@ -114,6 +135,7 @@ public sealed class GatewaySession
             if (Interlocked.Exchange(ref _closed, 1) != 0) return;
             _requests.Writer.TryComplete(); _transport.Dispose(); _input.Dispose();
         }
+        Log.Debug("关闭会话 {Conv}，原因 {Reason}", Conv, reason);
         try { _disconnect(reason); } catch (Exception exception) { Log.Debug(exception, "发送断线通知失败"); }
     }
     private async Task ProcessRequests()

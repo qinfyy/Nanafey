@@ -1,22 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <CmdIdSource>$(MSBuildProjectDirectory)/CmdIds.txt</CmdIdSource>
-    <GeneratedCmdId>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', 'CmdId.g.cs'))</GeneratedCmdId>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../CmdId.Build/CmdId.Build.csproj" ReferenceOutputAssembly="false" OutputItemType="CmdIdGenerator" Private="false" PrivateAssets="all" />
-    <UpToDateCheckInput Include="$(CmdIdSource);../CmdId.Build/Program.cs;../CmdId.Build/CmdId.Build.csproj" />
-    <UpToDateCheckBuilt Include="$(GeneratedCmdId)" />
-  </ItemGroup>
-  <Target Name="GenerateCmdId" Condition="'$(DesignTimeBuild)' != 'true'"
-          Inputs="$(CmdIdSource);@(CmdIdGenerator);$(MSBuildProjectFullPath)" Outputs="$(GeneratedCmdId)">
-    <Exec Command='dotnet &quot;@(CmdIdGenerator)&quot; &quot;$(CmdIdSource)&quot; &quot;$(GeneratedCmdId)&quot;' />
-  </Target>
-  <Target Name="IncludeGeneratedCmdId" BeforeTargets="CoreCompile" DependsOnTargets="GenerateCmdId">
-    <ItemGroup Condition="Exists('$(GeneratedCmdId)')">
-      <Compile Include="$(GeneratedCmdId)" AutoGen="true" Visible="false" />
-      <FileWrites Include="$(GeneratedCmdId)" />
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <CmdIdSource>$(MSBuildProjectDirectory)/CmdIds.txt</CmdIdSource>
+        <CmdIdTranslations>$(MSBuildProjectDirectory)/NameTranslation.txt</CmdIdTranslations>
+        <GeneratedCmdId>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', 'CmdId.g.cs'))</GeneratedCmdId>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../CmdId.Build/CmdId.Build.csproj" ReferenceOutputAssembly="false" OutputItemType="CmdIdGenerator" Private="false" PrivateAssets="all" />
+        <UpToDateCheckInput Include="$(CmdIdSource);$(CmdIdTranslations);../CmdId.Build/Program.cs;../CmdId.Build/CmdId.Build.csproj" />
+        <UpToDateCheckBuilt Include="$(GeneratedCmdId)" />
     </ItemGroup>
-  </Target>
+    <Target Name="GenerateCmdId" Condition="'$(DesignTimeBuild)' != 'true'"
+            Inputs="$(CmdIdSource);$(CmdIdTranslations);@(CmdIdGenerator);$(MSBuildProjectFullPath)" Outputs="$(GeneratedCmdId)">
+        <Exec Command='dotnet &quot;@(CmdIdGenerator)&quot; &quot;$(CmdIdSource)&quot; &quot;$(CmdIdTranslations)&quot; &quot;$(GeneratedCmdId)&quot;' />
+    </Target>
+    <Target Name="IncludeGeneratedCmdId" BeforeTargets="CoreCompile" DependsOnTargets="GenerateCmdId">
+        <ItemGroup Condition="Exists('$(GeneratedCmdId)')">
+            <Compile Include="$(GeneratedCmdId)" AutoGen="true" Visible="false" />
+            <FileWrites Include="$(GeneratedCmdId)" />
+        </ItemGroup>
+    </Target>
 </Project>

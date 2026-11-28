@@ -5,31 +5,42 @@ namespace Ellen.Game;
 
 public sealed class Player
 {
-    private readonly List<PlayerLogicBase> _logic = [];
+    private readonly PlayerLogicBase[] _logic;
     public uint Uid => SaveData.Uid;
     public object SyncRoot { get; } = new();
     public PlayerSaveData SaveData { get; }
     public GatewaySession? Session { get; internal set; }
     public bool IsDirty { get; private set; }
-    internal bool IsNew { get; }
+    public PlayerBasicLogic Basic { get; }
+    public CustomizationLogic Customization { get; }
+    public RosterLogic Roster { get; }
+    public ChsTeamLogic ChsTeams { get; }
+    public AdventureSceneLogic AdventureScene { get; }
+    public AdventureProgressLogic AdventureProgress { get; }
 
     internal Player(PlayerSaveData data, bool isNew)
     {
         SaveData = data;
-        IsNew = isNew;
+        Basic = new(this);
+        Customization = new(this);
+        Roster = new(this);
+        ChsTeams = new(this);
+        AdventureScene = new(this);
+        AdventureProgress = new(this);
+        _logic = [Basic, Customization, Roster, ChsTeams, AdventureScene, AdventureProgress];
+        lock (SyncRoot)
+        {
+            if (isNew) foreach (var logic in _logic) logic.OnCreate();
+            foreach (var logic in _logic) logic.OnLoad();
+        }
     }
 
-    public void AddLogic(PlayerLogicBase logic)
+    public void OnLogin()
     {
         RequireLock();
-        if (Session is not null) throw new InvalidOperationException("登录后不能添加玩家模块。");
-        if (_logic.Contains(logic)) throw new InvalidOperationException("玩家模块已注册。");
-        _logic.Add(logic);
-        if (IsNew) logic.OnCreate();
-        logic.OnLoad();
+        foreach (var logic in _logic) logic.OnLogin();
+        Trigger(PlayerEventType.Login);
     }
-
-    public void OnLogin() { RequireLock(); foreach (var logic in _logic) logic.OnLogin(); }
     public void MarkDirty() { RequireLock(); IsDirty = true; }
     internal void ClearDirty() => IsDirty = false;
 

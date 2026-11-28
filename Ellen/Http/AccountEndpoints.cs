@@ -24,6 +24,7 @@ public static class AccountEndpoints
         {
             var group = app.MapGroup("/" + product);
             group.MapPost("/combo/granter/login/v2/login", ComboLoginAsync);
+            group.MapPost("/combo/granter/login/checkDeviceLimit", CheckDeviceLimit);
             group.MapPost("/account/ma-passport/api/appLoginByPassword", PassportLogin);
             group.MapPost("/account/ma-passport/token/verifySToken", PassportVerifySToken);
         }
@@ -79,8 +80,9 @@ public static class AccountEndpoints
         catch (AccountIdentityException) { return Error(-101, "登录令牌无效或过期。"); }
     }
 
-    private static IResult LoginByPasswordAsync([FromBody] PasswordLoginRequest? request)
+    private static IResult LoginByPasswordAsync(HttpContext context, [FromBody] PasswordLoginRequest? request)
     {
+        context.Response.Headers.CacheControl = "no-store";
         if (request is null)
         {
             return Error(-202, "登录请求格式错误");
@@ -88,8 +90,9 @@ public static class AccountEndpoints
 
         try
         {
-            string password = request.IsCrypto ? SdkCredentials.Decrypt(request.Password) : request.Password;
-            AccountTokenResult result = GameDatabase.Instance.LoginAccountByPassword(request.Account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
+            string account = request.IsCrypto is null ? SdkCredentials.Decrypt(request.Account) : request.Account;
+            string password = request.IsCrypto is not false ? SdkCredentials.Decrypt(request.Password) : request.Password;
+            AccountTokenResult result = GameDatabase.Instance.LoginAccountByPassword(account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
             return LoginSuccess(result);
         }
         catch (AccountIdentityException exception)
@@ -227,6 +230,15 @@ public static class AccountEndpoints
         }
     }
 
+    private static IResult CheckDeviceLimit(HttpContext context, [FromBody] DeviceLimitRequest? request)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (request is null || request.AppId != 16 || request.Region != Config.Server.Region
+            || !GameDatabase.Instance.ValidateAccountDeviceTicket(request.OpenId, request.ComboToken))
+            return Error(-201, "登录令牌无效或过期。");
+        return Results.Json(new { retcode = 0, message = "OK", data = new { } });
+    }
+
     private static IResult LoginSuccess(AccountTokenResult result) => Results.Json(new
     {
         retcode = 0,
@@ -305,7 +317,7 @@ public static class AccountEndpoints
         public string Password { get; init; } = string.Empty;
 
         [JsonPropertyName("is_crypto")]
-        public bool IsCrypto { get; init; }
+        public bool? IsCrypto { get; init; }
     }
 
     private sealed class SdkToken
@@ -372,5 +384,13 @@ public static class AccountEndpoints
 
         [JsonPropertyName("is_new_register")]
         public bool IsNewRegister { get; init; }
+    }
+
+    private sealed class DeviceLimitRequest
+    {
+        [JsonPropertyName("app_id"), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] public int AppId { get; init; }
+        [JsonPropertyName("open_id")] public string OpenId { get; init; } = string.Empty;
+        [JsonPropertyName("combo_token")] public string ComboToken { get; init; } = string.Empty;
+        [JsonPropertyName("region")] public string Region { get; init; } = string.Empty;
     }
 }

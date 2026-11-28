@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using Ellen.Configuration;
 using Ellen.Database;
+using Ellen.Gateway.Protocol;
 using Serilog;
 
 namespace Ellen.Gateway;
@@ -33,10 +34,15 @@ public sealed class GatewayHostedService : BackgroundService
                 catch (SocketException exception) when (exception.SocketErrorCode == SocketError.ConnectionReset) { continue; }
                 var remote = (IPEndPoint)received.RemoteEndPoint;
                 byte[] datagram = buffer.AsSpan(0, received.ReceivedBytes).ToArray();
-                if (datagram.Length == 20)
+                if (datagram.Length == KcpControlPacket.Size)
                 {
-                    try { if (HandleOperation(datagram, remote)) continue; }
-                    catch (SocketException exception) { Log.Debug(exception, "UDP 握手输出失败"); continue; }
+                    try
+                    {
+                        if (KcpControlPacket.TryRead(datagram, out var operation)) HandleOperation(operation, remote);
+                        else Log.Debug("忽略来自 {Remote} 的畸形 KCP 控制包", remote);
+                    }
+                    catch (SocketException exception) { Log.Warning(exception, "UDP 握手输出失败"); }
+                    continue;
                 }
                 if (datagram.Length < 28) continue;
                 uint conv = BinaryPrimitives.ReadUInt32LittleEndian(datagram);
@@ -56,40 +62,58 @@ public sealed class GatewayHostedService : BackgroundService
             SavePlayers(); _socket = null;
         }
     }
-    private bool HandleOperation(byte[] bytes, IPEndPoint remote)
+    private void HandleOperation(KcpControlPacket operation, IPEndPoint remote)
     {
-        uint head = BinaryPrimitives.ReadUInt32BigEndian(bytes), tail = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16));
-        uint conv = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(4)), token = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(8));
-        uint data = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(12));
-        if (head == 0x194 && tail == 0x19419494)
+        uint data = operation.Data;
+        if (operation.Head == KcpControlPacket.Disconnect)
         {
-            if (_sessions.TryGetValue(conv, out var old) && old.Token == token && old.RemoteAddress.Equals(remote)) old.Close(data);
-            return true;
+            if (_sessions.TryGetValue(operation.Conv, out var old) && old.Token == operation.Token && old.RemoteAddress.Equals(remote))
+            {
+                Log.Information("客户端关闭 KCP 会话 {Conv}，原因 {Reason}", old.Conv, data);
+                old.Close(data);
+            }
+            return;
         }
-        if (head != 0xff || tail != 0xffffffff) return false;
+        if (operation.Head != KcpControlPacket.Connect) return;
+        if (!operation.IsInitialConnect)
+        {
+            Log.Debug("拒绝来自 {Remote} 的非初始 KCP 握手：Conv={Conv:X8}，Token={Token:X8}，Data={Data:X8}",
+                remote, operation.Conv, operation.Token, data);
+            return;
+        }
+        Log.Information("收到来自 {Remote} 的 KCP 握手", remote);
         foreach (var endpoint in _endpoints.Where(item => item.Value.IsClosed).Select(item => item.Key).ToArray()) _endpoints.Remove(endpoint);
         if (_endpoints.TryGetValue(remote, out var existing))
         {
-            if (!existing.IsClosed && existing.HandshakeData == data) { SendOperation(remote, 0x145, existing.Conv, existing.Token, data, 0x14514545); return true; }
+            if (!existing.IsClosed && existing.HandshakeData == data)
+            {
+                SendOperation(remote, new(KcpControlPacket.Connected, existing.Conv, existing.Token, data));
+                return;
+            }
             existing.Close(1); _endpoints.Remove(remote);
         }
-        if (_sessions.Count >= Config.Server.MaxSessions) return true;
+        if (_sessions.Count >= Config.Server.MaxSessions) { Log.Warning("KCP 会话数达到上限，拒绝 {Remote}", remote); return; }
+        uint conv, token;
         do { conv = RandomId(); } while (_sessions.ContainsKey(conv));
         token = RandomId(); uint assignedConv = conv, assignedToken = token;
         GatewaySession session = new(conv, token, data, remote,
             (output, count) => _socket!.SendTo(output.AsSpan(0, count), SocketFlags.None, remote),
-            reason => SendOperation(remote, 0x194, assignedConv, assignedToken, reason, 0x19419494),
-            closed => _sessions.TryRemove(closed.Conv, out _));
-        if (!_sessions.TryAdd(conv, session)) { session.Close(); return true; }
+            reason => SendOperation(remote, new(KcpControlPacket.Disconnect, assignedConv, assignedToken, reason)),
+            closed =>
+            {
+                _sessions.TryRemove(closed.Conv, out _);
+                Log.Information("KCP 会话 {Conv} 已清理", closed.Conv);
+            });
+        if (!_sessions.TryAdd(conv, session)) { session.Close(); return; }
         _endpoints[remote] = session; session.Start();
-        SendOperation(remote, 0x145, conv, token, data, 0x14514545); return true;
+        SendOperation(remote, new(KcpControlPacket.Connected, conv, token, data));
+        Log.Information("KCP 握手已响应 {Remote}，会话 {Conv}", remote, conv);
     }
-    private void SendOperation(IPEndPoint remote, uint head, uint conv, uint token, uint data, uint tail)
+    private void SendOperation(IPEndPoint remote, KcpControlPacket operation)
     {
-        Span<byte> bytes = stackalloc byte[20];
-        BinaryPrimitives.WriteUInt32BigEndian(bytes, head); BinaryPrimitives.WriteUInt32BigEndian(bytes[4..], conv);
-        BinaryPrimitives.WriteUInt32BigEndian(bytes[8..], token); BinaryPrimitives.WriteUInt32BigEndian(bytes[12..], data);
-        BinaryPrimitives.WriteUInt32BigEndian(bytes[16..], tail); _socket?.SendTo(bytes, SocketFlags.None, remote);
+        Span<byte> bytes = stackalloc byte[KcpControlPacket.Size];
+        operation.Write(bytes);
+        _socket?.SendTo(bytes, SocketFlags.None, remote);
     }
     private async Task UpdateSessions(CancellationToken cancellation)
     {

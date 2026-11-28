@@ -17,11 +17,7 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <!-- 保留原 SR 源文件作为移植参考，不编入 NexusAnima 服务。 -->
-    <Compile Remove="Game/Character/**;Game/Inventory/**;Game/Mission/**;Game/Scene/**;Game/Tutorial/**;Game/ChatLogic.cs;Game/LineupLogic.cs;Game/PlayerProfileLogic.cs" />
-    <Compile Remove="Resources/**/*.cs;Gateway/Handlers/AccountHandler.cs;Gateway/Handlers/AvatarHandler.cs;Gateway/Handlers/FriendHandler.cs;Gateway/Handlers/GameMasterHandler.cs;Gateway/Handlers/InventoryHandler.cs;Gateway/Handlers/LineupHandler.cs;Gateway/Handlers/MissionHandler.cs;Gateway/Handlers/PlayerHandler.cs;Gateway/Handlers/RecommendHandler.cs;Gateway/Handlers/SceneHandler.cs" />
-    <Compile Remove="GameMaster/Commands/**;Configuration/HotfixOptions.cs;Http/Hotfix*.cs;Gateway/ProtoFallbackHandler.cs;Database/SaveFile.cs" />
-    <Content Remove="hotfix.json;save/**" />
+    <Content Remove="save/**" />
     <EmbeddedResource Include="Keys/*PrivateKey.xml" LogicalName="Nanafey.Keys.%(Filename)" />
   </ItemGroup>
 </Project>

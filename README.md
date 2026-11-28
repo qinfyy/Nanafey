@@ -1,9 +1,9 @@
 # Nanafey
 
-NexusAnima 服务端框架。UDP Socket、KCP 会话和监听逻辑沿用原项目；网关只提供封包和处理器注册，没有注册游戏消息。Dispatch 已提供区服列表与区服详情。旧 SR 玩法源码保留为参考，不编入服务。
+NexusAnima 服务端框架。UDP Socket、KCP 会话和监听逻辑沿用原项目；Dispatch 提供区服列表、区服详情和热更地址；Gateway 处理登录和基础冒险数据。
 
 - 协议项目直接引用同级 `AbcConfig` 仓库。客户端目录在 `Ellen/appsettings.json` 的 `GameData` 下配置。
-- 构建时，`CmdId.Build` 从 `CmdId/CmdIds.txt` 生成 `Nanafey.Protocol.CmdId : ushort`，用于网关注册和日志；更新命令表后重新构建即可，服务运行时无需该文件。
+- 构建时，`CmdId.Build` 从 `CmdId/CmdIds.txt` 和 `CmdId/NameTranslation.txt` 生成 `Nanafey.Protocol.CmdId : ushort`，用于网关注册和日志；NT 使用 `;` 注释，更新后重新构建即可，服务运行时无需命令表。
 - SDK 使用 `abc_cn`、`abc_global` 和 `abc` 路由，账号密码及令牌由本地身份系统处理。SDK、Dispatch RSA 均使用 .NET 原生 `RSA.FromXmlString`，直接读取 `Ellen/Keys` 中的 XML 私钥。
 - SQLite 默认使用 `Ellen/save/Nanafey.db`。账号数据存入 `users`，玩家存档以 protobuf BLOB 存入 `players`。旧 `.save` 文件不迁移。
 - 密码以明文存入 `users.Password`，不使用哈希或盐；`Account:VerifyPassword` 控制密码校验，会话及游戏票据仍由本地数据库校验。开发阶段直接使用新表结构，不提供旧库兼容。
@@ -22,7 +22,13 @@ NexusAnima 服务端框架。UDP Socket、KCP 会话和监听逻辑沿用原项�
 
 ## Dispatch
 
-- `GET /query_dispatch` 返回 Base64 protobuf 文本。当前提供 `Server.Region` 对应的单一区服，标题和 SDK 环境由 `RegionTitle`、`SdkEnv` 配置，详情地址使用服务器配置生成，不读取请求 Host。
+- `GET /query_dispatch` 返回 Base64 protobuf 文本。当前提供 `Server.Region` 对应的单一区服，标题和 SDK 环境由 `RegionTitle`、`SdkEnv` 配置，主、备用详情地址均使用服务器配置生成，不读取请求 Host。默认使用官方 `SdkEnv=0`，由 `AccountPlatNative.dll` 登录。
 - `GET /query_gateserver` 返回 JSON：`content` 是客户端公钥分块 PKCS#1 v1.5 加密后的 Base64，`sign` 是原始 protobuf 的 RSA-SHA256/PKCS#1 v1.5 签名 Base64。游戏地址来自 `AdvertiseHost`、`AdvertisePort`，`UseTcp=false` 保持 KCP。响应随启动配置固定，修改配置后需要重启。
 - 两个接口均使用 `AbcDumper.Proto` 生成模型与 `AbcDumper.Bin.Serialization` 编码。语义名只写入共享仓库的 `NameTranslation.txt`，不修改 `dump.proto`。版本证据和未实现范围见 [Dispatch 0.75.2](docs/dispatch-0.75.2.md)。
-- 当前只提供区服发现与网关地址，不提供资源更新清单、资源托管或游戏登录包。客户端需使用与参考服 Dispatch 私钥配套的验签公钥；原版官方公钥不能验证本服签名。
+- `Ellen/Http/DispatchEndpoints.cs` 直接初始化共享 `Gateserver` 模型，硬编码 2026-11-27 官服 HAR 的六类热更目录、布尔值及其他网关字段，不依赖外部 JSON。内置版本必须与 `Server.ClientVersion` 一致；下发时填入本服区服、IP、端口、成功码，并将六类目录改为本服 CDN 代理地址。CDN 反代路由也在同一文件中注册。
+- 热更统一通过 `http://{AdvertiseHost}:{HttpPort}/cdn/autopatchcn.bhyyjl.com/...` 反向代理，仅允许固定 HTTPS 上游的六类资源目录。支持 GET/HEAD、Range、条件缓存、206/304 和流式传输，不转发 SDK 凭据或 Cookie，也不自动刷新资源快照。Patch 的 `server_url` 应指向同一服务。
+- env0 的原生 Passport 登录支持无 `is_crypto` 的双字段 RSA 请求及显式 `is_crypto` 的旧请求；设备检查验证本地有效 Combo 票据。`Ec2b` 字段仍留空，现有网关尚未支持对应的全帧 XOR 派生。客户端仍需使用与参考服 Dispatch 私钥配套的验签公钥。
+
+## Gateway
+
+已验证客户端可通过 KCP 握手并请求 `GetPlayerToken`、`PlayerLogin`。注册集中在 `GatewayRouter.cs`，业务处理器负责反序列化；空应答仅限明确列出的请求。网关记录未注册的命令 ID 和正文长度，不输出票据正文。基础场景已提供服务端处理器，但客户端进场尚未验证。

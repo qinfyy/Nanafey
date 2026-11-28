@@ -4,13 +4,13 @@ public sealed class ServerOptions
 {
     public const string SectionName = "Server";
     public int HttpPort { get; init; } = 21000;
-    public int GamePort { get; init; } = 24088;
+    public int GamePort { get; init; } = 23301;
     public string AdvertiseHost { get; init; } = "127.0.0.1";
-    public int AdvertisePort { get; init; } = 24088;
+    public int AdvertisePort { get; init; } = 23301;
     public string AdvertiseIpv6 { get; init; } = string.Empty;
     public string Region { get; init; } = "nexusanima_local";
     public string RegionTitle { get; init; } = "Nanafey";
-    public string SdkEnv { get; init; } = "2";
+    public string SdkEnv { get; init; } = "0";
     public string ClientVersion { get; init; } = "CNCBWindows0.75.2";
     public string TimeZone { get; init; } = "China Standard Time";
     public int MaxFrameBytes { get; init; } = 16 * 1024 * 1024;
