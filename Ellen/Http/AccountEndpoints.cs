@@ -37,7 +37,7 @@ public static class AccountEndpoints
 
         try
         {
-            string account = SdkCredentials.Decrypt(request.Account);
+            string account = Config.Account.AccountEncryption ? SdkCredentials.Decrypt(request.Account) : request.Account;
             string password = SdkCredentials.Decrypt(request.Password);
             var result = GameDatabase.Instance.LoginAccountByPassword(account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
             return Results.Json(new
@@ -90,7 +90,9 @@ public static class AccountEndpoints
 
         try
         {
-            string account = request.IsCrypto is null ? SdkCredentials.Decrypt(request.Account) : request.Account;
+            string account = Config.Account.AccountEncryption && request.IsCrypto is null
+                ? SdkCredentials.Decrypt(request.Account)
+                : request.Account;
             string password = request.IsCrypto is not false ? SdkCredentials.Decrypt(request.Password) : request.Password;
             AccountTokenResult result = GameDatabase.Instance.LoginAccountByPassword(account, password, Config.Account.AutoCreate, Config.Account.VerifyPassword);
             return LoginSuccess(result);
