@@ -2,7 +2,6 @@ using Ellen.Configuration;
 using Ellen.Game;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using ProtoBuf;
 using Serilog;
 
 namespace Ellen.Database;
@@ -46,10 +45,7 @@ public sealed partial class GameDatabase : IDisposable
             if (entity is not null)
             {
                 if (_players.TryGetValue(entity.Uid, out var cached)) return cached;
-                using MemoryStream stream = new(entity.Data, writable: false);
-                var data = Serializer.Deserialize<PlayerSaveData>(stream);
-                ValidateIdentity(data, entity);
-                Player loaded = new(data, isNew: false);
+                Player loaded = Player.FromBlob(entity.Uid, entity.AccountId, entity.ChannelId, entity.Data);
                 _players.Add(entity.Uid, loaded);
                 return loaded;
             }
@@ -58,12 +54,15 @@ public sealed partial class GameDatabase : IDisposable
             entity = new() { AccountId = aid, ChannelId = channelId };
             db.Players.Add(entity);
             db.SaveChanges();
-            PlayerSaveData save = new() { Uid = entity.Uid, AccountId = aid.ToString(), ChannelId = channelId, CreatedAt = Now, UpdatedAt = Now };
-            Player player = new(save, isNew: true);
-            entity.Data = Serialize(save);
-            db.SaveChanges();
-            transaction.Commit();
-            player.ClearDirty();
+            var player = Player.CreateNew(entity.Uid, entity.AccountId, entity.ChannelId);
+            lock (player.SyncRoot)
+            {
+                player.BeforeSave();
+                entity.Data = player.SaveToBlob();
+                db.SaveChanges();
+                transaction.Commit();
+                player.MarkSaved();
+            }
             _players.Add(entity.Uid, player);
             return player;
         }
@@ -73,29 +72,20 @@ public sealed partial class GameDatabase : IDisposable
 
     public void Save(Player player)
     {
-        player.RequireLock();
-        byte[] data = Serialize(player.SaveData);
-        lock (_writeLock)
+        lock (player.SyncRoot)
         {
-            using var db = CreateContext();
-            if (!uint.TryParse(player.SaveData.AccountId, out uint aid)) throw new InvalidDataException("玩家账号无效。");
-            int changed = db.Players.Where(value => value.Uid == player.Uid && value.AccountId == aid && value.ChannelId == player.SaveData.ChannelId)
-                .ExecuteUpdate(setters => setters.SetProperty(value => value.Data, data));
-            if (changed != 1) throw new InvalidOperationException($"玩家存档不存在或身份不匹配：{player.Uid}");
+            if (!player.IsDirty) return;
+            player.BeforeSave();
+            byte[] data = player.SaveToBlob();
+            lock (_writeLock)
+            {
+                using var db = CreateContext();
+                int changed = db.Players.Where(value => value.Uid == player.Uid && value.AccountId == player.AccountId && value.ChannelId == player.ChannelId)
+                    .ExecuteUpdate(setters => setters.SetProperty(value => value.Data, data));
+                if (changed != 1) throw new InvalidOperationException($"玩家存档不存在或身份不匹配：{player.Uid}");
+            }
+            player.MarkSaved();
         }
-    }
-
-    private static byte[] Serialize(PlayerSaveData data)
-    {
-        using MemoryStream stream = new();
-        Serializer.Serialize(stream, data);
-        return stream.ToArray();
-    }
-
-    private static void ValidateIdentity(PlayerSaveData data, PlayerEntity entity)
-    {
-        if (data.Version != 1 || data.Uid != entity.Uid || data.AccountId != entity.AccountId.ToString() || data.ChannelId != entity.ChannelId)
-            throw new InvalidDataException("玩家存档身份或版本不匹配。");
     }
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

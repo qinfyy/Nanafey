@@ -67,7 +67,7 @@ internal static class LoginHandlers
                 session.SendProto(CmdId.PlayerLoginRsp, CreateLoginResponse(Retcode.RetRetryLogin));
                 return;
             }
-            if (request.ChannelId != (uint)player.SaveData.ChannelId)
+            if (request.ChannelId != (uint)player.ChannelId)
             {
                 session.SendProto(CmdId.PlayerLoginRsp, CreateLoginResponse(Retcode.RetReqParaInvalid));
                 return;

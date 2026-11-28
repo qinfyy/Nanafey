@@ -1,27 +1,18 @@
 using System.Text;
 using AbcDumper.Proto;
+using Ellen.Database;
 
 namespace Ellen.Game;
 
 public sealed class PlayerBasicLogic(Player player) : PlayerLogicBase(player)
 {
-    public const uint StarterActorId = 1000; // Nanafey
-    private const string DefaultNickname = "Cyt";
-
-    public override void OnCreate() => Player.SaveData.Nickname = DefaultNickname;
-
-    public override void OnLoad()
-    {
-        if (!string.IsNullOrWhiteSpace(Player.SaveData.Nickname)) return;
-        Player.SaveData.Nickname = DefaultNickname;
-        Player.MarkDirty();
-    }
+    private PlayerBasicCompBin Data => Player.SaveData.BasicComp;
 
     public PlayerBasicInfo BuildInfo() => new()
     {
-        Nickname = Player.SaveData.Nickname,
+        Nickname = Data.Nickname,
         Level = 1,
-        CreateTimestamp = checked((uint)(Player.SaveData.CreatedAt / 1000)),
+        CreateTimestamp = Data.CreateTimestamp,
         // Tag 1048 must be present even when the player has no records in it.
         B38EBBBE37EA7BCA = new()
     };
@@ -33,9 +24,9 @@ public sealed class PlayerBasicLogic(Player player) : PlayerLogicBase(player)
         nickname = nickname.Trim();
         if (nickname.Length == 0 || nickname.Length > 64 || Encoding.UTF8.GetByteCount(nickname) > 64 || nickname.Any(char.IsControl))
             return Retcode.RetReqParaInvalid;
-        if (nickname == Player.SaveData.Nickname) return Retcode.RetSucc;
-        Player.SaveData.Nickname = nickname;
-        Player.MarkDirty();
+        if (nickname == Data.Nickname) return Retcode.RetSucc;
+        Data.Nickname = nickname;
+        MarkDirty();
         changed = true;
         return Retcode.RetSucc;
     }

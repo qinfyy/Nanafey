@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package ellen.database;
+option csharp_namespace = "Ellen.Database";
+
+message PlayerSaveData {
+    PlayerBasicCompBin basic_comp = 1;
+    CustomizationCompBin customization_comp = 2;
+    RosterCompBin roster_comp = 3;
+    ChsTeamCompBin chs_team_comp = 4;
+    AdventureSceneCompBin adventure_scene_comp = 5;
+    AdventureProgressCompBin adventure_progress_comp = 6;
+}
+
+message PlayerBasicCompBin {
+    string nickname = 1;
+    uint32 create_timestamp = 2;
+}
+
+message CustomizationCompBin {
+    uint32 current_avatar_id = 1;
+    repeated uint32 unlocked_avatar_ids = 2;
+}
+
+message RosterCompBin {
+    repeated uint32 trainer_ids = 1;
+    repeated uint32 sprite_ids = 2;
+}
+
+message ChsTeamCompBin {
+    uint32 team_sprite_count = 1;
+    repeated ChsTeamEntryBin teams = 2;
+}
+
+message ChsTeamEntryBin {
+    uint32 index = 1;
+    string name = 2;
+}
+
+message AdventureSceneCompBin {
+    AdventurePositionBin position = 1;
+}
+
+message AdventurePositionBin {
+    float x = 1;
+    float y = 2;
+    float z = 3;
+    float rotation_x = 4;
+    float rotation_y = 5;
+    float rotation_z = 6;
+}
+
+message AdventureProgressCompBin {
+    repeated uint32 unlocked_teleports = 1;
+}

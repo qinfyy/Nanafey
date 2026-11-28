@@ -5,7 +5,7 @@ NexusAnima 服务端框架。UDP Socket、KCP 会话和监听逻辑沿用原项�
 - 协议项目直接引用同级 `AbcConfig` 仓库。客户端目录在 `Ellen/appsettings.json` 的 `GameData` 下配置。
 - 构建时，`CmdId.Build` 从 `CmdId/CmdIds.txt` 和 `CmdId/NameTranslation.txt` 生成 `Nanafey.Protocol.CmdId : ushort`，用于网关注册和日志；NT 使用 `;` 注释，更新后重新构建即可，服务运行时无需命令表。
 - SDK 使用 `abc_cn`、`abc_global` 和 `abc` 路由，账号密码及令牌由本地身份系统处理。SDK、Dispatch RSA 均使用 .NET 原生 `RSA.FromXmlString`，直接读取 `Ellen/Keys` 中的 XML 私钥。
-- SQLite 默认使用 `Ellen/save/Nanafey.db`。账号数据存入 `users`，玩家存档以 protobuf BLOB 存入 `players`。旧 `.save` 文件不迁移。
+- SQLite 默认使用 `Ellen/save/Nanafey-v2.db`。`users` 保存账号，`players` 保存玩家身份和 `Ellen/Database/PlayerSaveData.proto` 定义的存档 BLOB。
 - 密码以明文存入 `users.Password`，不使用哈希或盐；`Account:VerifyPassword` 控制密码校验，会话及游戏票据仍由本地数据库校验。开发阶段直接使用新表结构，不提供旧库兼容。
 
 ## 密钥

@@ -13,10 +13,13 @@
     <ProjectReference Include="../CmdId/CmdId.csproj" />
     <ProjectReference Include="..\Kcp\Kcp.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
+    <PackageReference Include="protobuf-net" Version="3.2.56" />
+    <PackageReference Include="protobuf-net.BuildTools" Version="3.2.52" PrivateAssets="all" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
   </ItemGroup>
   <ItemGroup>
+    <AdditionalFiles Include="Database/PlayerSaveData.proto" RepeatedAsList="true" />
     <Content Remove="save/**" />
     <EmbeddedResource Include="Keys/*PrivateKey.xml" LogicalName="Nanafey.Keys.%(Filename)" />
   </ItemGroup>
