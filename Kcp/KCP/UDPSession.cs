@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 
-namespace Ellen.Kcp;
+namespace Kcp;
 
 // 使用服务端共享 UDP socket 的输出委托；会话不持有或关闭监听 socket。
 public sealed class UDPSession : IDisposable

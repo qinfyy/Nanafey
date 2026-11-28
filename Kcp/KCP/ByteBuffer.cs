@@ -1,6 +1,6 @@
 using System.Buffers;
 
-namespace Ellen.Kcp;
+namespace Kcp;
 
 public sealed class ByteBuffer : IDisposable
 {

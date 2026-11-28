@@ -3,8 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
-    <AssemblyName>Ellen.Kcp</AssemblyName>
-    <RootNamespace>Ellen.Kcp</RootNamespace>
+    <AssemblyName>Kcp</AssemblyName>
+    <RootNamespace>Kcp</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
   </PropertyGroup>
 </Project>

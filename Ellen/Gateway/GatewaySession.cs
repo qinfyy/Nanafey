@@ -5,7 +5,7 @@ using AbcDumper.Proto;
 using Ellen.Configuration;
 using Ellen.Game;
 using Ellen.Gateway.Protocol;
-using Ellen.Kcp;
+using Kcp;
 using Nanafey.Protocol;
 using Serilog;
 
